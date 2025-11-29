@@ -1,9 +1,31 @@
 
-import { GoogleGenAI } from "@google/genai";
+// import { GoogleGenAI } from "@google/genai";
 import { DialogueLine, DirectorContext } from "../types";
 import { formatGenerateRequest, GenerateScriptRequest } from "../utils/formatRequest";
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+// const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+
+// API endpoint configuration
+const API_BASE_URL = "http://localhost:8000";
+const CONTINUE_SCENE_ENDPOINT = `${API_BASE_URL}/api/continue-scene`;
+
+// API Response interface
+interface ContinueDialogueItem {
+  character: string;
+  line: string;
+}
+
+interface ApiResponse {
+  success: boolean;
+  continue_dialogue: ContinueDialogueItem[];
+  character_count: number;
+  metadata: {
+    style: string;
+    max_lines: number;
+    temperature: number;
+    characters_in_continuation: string[];
+  };
+}
 
 /**
  * Get formatted JSON request object
@@ -17,7 +39,30 @@ export const getFormattedRequest = (
 };
 
 /**
- * Generate Shakespearean play script using formatted JSON data
+ * Format API response to display as script
+ */
+const formatScriptFromResponse = (response: ApiResponse): string => {
+  if (!response.success || !response.continue_dialogue) {
+    return "Error: Invalid response from API";
+  }
+
+  let script = "";
+  
+  response.continue_dialogue.forEach((item) => {
+    if (item.character === "STAGE_DIRECTION") {
+      // Format stage directions with brackets and italics indicator
+      script += `\n[${item.line}]\n\n`;
+    } else {
+      // Format character dialogue
+      script += `${item.character.toUpperCase()}\n${item.line}\n\n`;
+    }
+  });
+
+  return script.trim();
+};
+
+/**
+ * Generate Shakespearean play script by calling external API
  */
 export const generateShakespeareanPlay = async (
   dialogues: DialogueLine[],
@@ -27,59 +72,47 @@ export const generateShakespeareanPlay = async (
   // Format data into JSON structure
   const requestData = formatGenerateRequest(dialogues, context);
   
-  // Log the JSON request (optional - for debugging)
+  // Log the JSON request (for debugging)
   console.log("Generated Request JSON:", JSON.stringify(requestData, null, 2));
-  
-  // Build prompt from JSON data
-  const characterDetails = requestData.scene_context.characters.map(c => 
-    `   - Name: ${c.name}\n     Personality: ${c.personality}\n     Emotion: ${c.emotion_in_scene}`
-  ).join("\n\n");
 
-  const dialogueText = requestData.previous_dialogue
-    .map((d) => `${d.character.toUpperCase()}: ${d.line}`)
-    .join("\n");
-
-  const prompt = `
-    You are William Shakespeare. I act as the director. I will provide you with the current state of the play, a cast of characters (Dramatis Personae), and some rough dialogue lines.
-    
-    Your task is to rewrite and expand this into a full theatrical scene script in Early Modern English (Elizabethan era style).
-    
-    Here are the details provided by the director:
-    
-    --- THE CONTEXT ---
-    Scene Title: ${context.title}
-    Overview of the Scene: ${requestData.scene_context.scene_summary}
-    Current Plot State: ${requestData.scene_context.plot_state}
-    Likely Next Direction: ${requestData.scene_context.likely_next_direction}
-    
-    --- DRAMATIS PERSONAE (CAST) ---
-    Character Count: ${requestData.scene_context.character_count}
-    ${characterDetails}
-    
-    --- DRAFT DIALOGUE & ACTIONS ---
-    ${dialogueText}
-    
-    --- INSTRUCTIONS ---
-    1. Output ONLY the script. Do not add conversational filler before or after.
-    2. Use standard play script format (Character names centered or capitalized, stage directions in italics/brackets).
-    3. Ensure the language is rich, poetic, and period-accurate (Thee, Thou, etc.).
-    4. Ensure the characters act according to their defined personalities and emotions.
-  `;
-
-  console.log("Generated Prompt:", prompt);
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        systemInstruction: "You are the Bard of Avon, William Shakespeare. You write exclusively in the style of Early Modern English plays.",
-        temperature: 0.8, // High creativity
+    // Call the API
+    const response = await fetch(CONTINUE_SCENE_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
       },
+      body: JSON.stringify(requestData),
     });
-    console.log("Gemini Response:", response);
-    return response.text || "Alas, the muses are silent. (Error generating text)";
+
+    // Check if response is ok
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("API Error Response:", errorText);
+      throw new Error(`API request failed with status ${response.status}`);
+    }
+
+    // Parse JSON response
+    const data: ApiResponse = await response.json();
+    console.log("API Response:", data);
+
+    // Check if response is successful
+    if (!data.success) {
+      throw new Error("API returned unsuccessful response");
+    }
+
+    // Format and return the script
+    const formattedScript = formatScriptFromResponse(data);
+    return formattedScript || "Alas, the muses are silent. (No dialogue generated)";
+
   } catch (error) {
-    console.error("Gemini Error:", error);
-    return "A tragedy has occurred! The spirits refuse to speak. (API Error)";
+    console.error("API Error:", error);
+    
+    // More detailed error message
+    if (error instanceof TypeError && error.message.includes("fetch")) {
+      return "A tragedy has occurred! Cannot connect to the API server. Please ensure the server is running at " + API_BASE_URL;
+    }
+    
+    return `A tragedy has occurred! ${error instanceof Error ? error.message : "Unknown error"}`;
   }
 };
