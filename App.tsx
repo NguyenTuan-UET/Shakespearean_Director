@@ -94,7 +94,7 @@ export default function App() {
       />
 
       {/* --- MAIN LAYOUT --- */}
-      <div className="flex w-full h-full relative z-0 overflow-x-auto">
+      <div className="flex w-full h-full relative z-0 min-w-0">
         
         {/* --- LEFT COLUMN: Dialogue Input --- */}
         <DialogueInputPanel

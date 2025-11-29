@@ -18,7 +18,7 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
   onRemoveCharacter
 }) => {
   return (
-    <div className="w-1/4 min-w-[300px] h-full bg-[#f4e4bc] border-l-2 border-[#d3bca0] flex flex-col pt-20 px-4 pb-6 shadow-inner z-10 overflow-y-auto custom-scrollbar shrink-0">
+    <div className="w-1/4 min-w-[300px] h-full bg-[#f4e4bc] border-l-2 border-[#d3bca0] flex flex-col pt-20 px-4 pb-6 shadow-inner z-10 overflow-y-auto custom-scrollbar">
       
       <div className="mb-6">
         <h2 className="font-display text-[24px] text-ink font-bold border-b-2 border-ink inline-block pb-1">Setting & Cast</h2>

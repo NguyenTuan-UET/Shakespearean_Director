@@ -56,7 +56,7 @@ export const DialogueInputPanel: React.FC<DialogueInputPanelProps> = ({
   onRemoveDialogue
 }) => {
   return (
-    <div className="w-1/4 min-w-[300px] h-full bg-[#eaddcf] border-r-2 border-[#d3bca0] flex flex-col pt-20 pb-6 shadow-inner z-10 shrink-0">
+    <div className="w-1/4 min-w-[300px] h-full bg-[#eaddcf] border-r-2 border-[#d3bca0] flex flex-col pt-20 pb-6 shadow-inner z-10">
       <div className="mb-6 text-center px-4">
         <h2 className="font-display text-[28px] text-burgundy font-bold border-b-2 border-burgundy inline-block pb-1">The Script</h2>
         <p className="text-[14px] italic mt-1 opacity-70">Assign lines to thy cast</p>
@@ -84,3 +84,6 @@ export const DialogueInputPanel: React.FC<DialogueInputPanelProps> = ({
     </div>
   );
 };
+
+
+

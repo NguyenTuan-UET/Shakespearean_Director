@@ -13,7 +13,7 @@ export const ScriptOutput: React.FC<ScriptOutputProps> = ({
   onGenerate
 }) => {
   return (
-    <div className="flex-1 h-full bg-parchment relative flex flex-col items-center shrink-0 min-w-[400px]">
+    <div className="flex-1 h-full bg-parchment relative flex flex-col items-center min-w-0">
       
       {/* Scrollable Content */}
       <div className="flex-1 w-full overflow-y-auto custom-scrollbar">
