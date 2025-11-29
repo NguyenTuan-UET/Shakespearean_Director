@@ -13,32 +13,35 @@ export const ScriptOutput: React.FC<ScriptOutputProps> = ({
   onGenerate
 }) => {
   return (
-    <div className="flex-1 h-full bg-parchment relative flex flex-col items-center overflow-y-auto custom-scrollbar shrink-0 min-w-[400px]">
+    <div className="flex-1 h-full bg-parchment relative flex flex-col items-center shrink-0 min-w-[400px]">
       
-      <div className="w-full max-w-4xl px-6 md:px-10 pb-40 flex flex-col items-center min-h-full">
-        {/* Header */}
-        <div className="mt-8 mb-4 text-center shrink-0 z-10 w-full">
-          <h1 className="font-display text-[40px] text-ink tracking-widest uppercase" style={{ textShadow: '1px 1px 0px rgba(0,0,0,0.1)' }}>The Stage</h1>
-          <div className="w-32 h-1 bg-burgundy mx-auto mt-2"></div>
-        </div>
+      {/* Scrollable Content */}
+      <div className="flex-1 w-full overflow-y-auto custom-scrollbar">
+        <div className="w-full max-w-4xl px-6 md:px-10 pb-40 mx-auto flex flex-col items-center min-h-full">
+          {/* Header */}
+          <div className="mt-8 mb-4 text-center shrink-0 z-10 w-full">
+            <h1 className="font-display text-[40px] text-ink tracking-widest uppercase" style={{ textShadow: '1px 1px 0px rgba(0,0,0,0.1)' }}>The Stage</h1>
+            <div className="w-32 h-1 bg-burgundy mx-auto mt-2"></div>
+          </div>
 
-        {/* Paper Content */}
-        <div className="w-full flex-1">
-          <div className="bg-opacity-50 p-4 md:p-8 text-[18px] leading-loose whitespace-pre-wrap">
-            {scriptOutput ? (
-              scriptOutput
-            ) : (
-              <div className="h-64 flex flex-col items-center justify-center opacity-30 select-none pointer-events-none mt-20">
-                <QuillIcon className="w-32 h-32 mb-4" />
-                <p className="font-display text-2xl">Awaiting thy direction...</p>
-              </div>
-            )}
+          {/* Paper Content */}
+          <div className="w-full flex-1">
+            <div className="bg-opacity-50 p-4 md:p-8 text-[18px] leading-loose whitespace-pre-wrap">
+              {scriptOutput ? (
+                scriptOutput
+              ) : (
+                <div className="h-64 flex flex-col items-center justify-center opacity-30 select-none pointer-events-none mt-20">
+                  <QuillIcon className="w-32 h-32 mb-4" />
+                  <p className="font-display text-2xl">Awaiting thy direction...</p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* --- GENERATE BUTTON (Floating Circle) --- */}
-      <div className="sticky bottom-10 z-50 mt-auto mb-10">
+      {/* --- GENERATE BUTTON (Fixed at Bottom) --- */}
+      <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-50">
         <div className="relative group">
           <div className={`absolute -inset-2 rounded-full border-2 border-gold opacity-60 pointer-events-none ${isLoading ? 'animate-ping' : ''}`}></div>
           
@@ -55,7 +58,6 @@ export const ScriptOutput: React.FC<ScriptOutputProps> = ({
               active:scale-95
               disabled:opacity-80 disabled:cursor-not-allowed
               cursor-pointer
-              z-50
             `}
             aria-label="Generate Script"
           >
@@ -72,8 +74,6 @@ export const ScriptOutput: React.FC<ScriptOutputProps> = ({
           </button>
         </div>
       </div>
-      
-      <div className="sticky bottom-0 left-0 w-full h-1 bg-transparent pointer-events-none"></div>
     </div>
   );
 };
