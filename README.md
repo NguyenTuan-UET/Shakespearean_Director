@@ -1,12 +1,7 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
-
 # 🎭 Shakespearean Director
 
 A modern AI-powered theatrical script generator that transforms your ideas into Elizabethan-style plays using Google's Gemini AI.
 
-View your app in AI Studio: https://ai.studio/apps/drive/1gXPj70HeIRCBqrBXzx1lfCAPEE9ph2pI
 
 ## ✨ Features
 
@@ -52,20 +47,13 @@ Shakespearean/
    npm install
    ```
 
-2. **Set up environment variables:**
-   - Copy `.env.local.example` to `.env.local`
-   - Add your Gemini API key:
-     ```
-     API_KEY=your_gemini_api_key_here
-     ```
-
-3. **Run the development server:**
+2. **Run the development server:**
    ```bash
    npm run dev
    ```
 
-4. **Open your browser:**
-   Navigate to `http://localhost:5173`
+3. **Open your browser:**
+   Navigate to `http://localhost:3000`
 
 ## 🛠️ Tech Stack
 
@@ -95,14 +83,6 @@ Shakespearean/
 - `ContextPanel` - Right panel for scene setup and character management
 - `HistoryDrawer` - Collapsible sidebar for viewing past generations
 
-## 🎯 Code Quality
-
-✅ **Modular Architecture** - Components separated by responsibility  
-✅ **Type-Safe** - Full TypeScript coverage  
-✅ **Reusable Hooks** - Logic separated from UI  
-✅ **Clean Code** - Follows React best practices  
-✅ **Maintainable** - Easy to debug and extend  
-
 ## 🤝 Contributing
 
 This project uses a modular architecture. When adding features:
@@ -114,4 +94,4 @@ This project uses a modular architecture. When adding features:
 
 ## 📄 License
 
-This project is part of AI Studio.
+This project is part of Devtamin.
