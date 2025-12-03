@@ -1,9 +1,5 @@
-
-// import { GoogleGenAI } from "@google/genai";
 import { DialogueLine, DirectorContext } from "../types";
 import { formatGenerateRequest, GenerateScriptRequest } from "../utils/formatRequest";
-
-// const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 
 // API endpoint configuration
 const API_BASE_URL = "http://localhost:8000";
@@ -30,7 +26,6 @@ interface ApiResponse {
 
 /**
  * Get formatted JSON request object
- * This can be used to send to external API or log the request
  */
 export const getFormattedRequest = (
   dialogues: DialogueLine[],
@@ -44,19 +39,39 @@ export const getFormattedRequest = (
  */
 export const formatDialogueItem = (item: ContinueDialogueItem): string => {
   if (item.character === "STAGE_DIRECTION") {
-    return `\n[${item.line}]\n\n`;
+    return `[${item.line}]\n\n`;
   } else {
     return `${item.character.toUpperCase()}\n${item.line}\n\n`;
   }
 };
 
 /**
- * Generate Shakespearean play with word-by-word streaming effect from streaming API
+ * Stream words with proper timing - returns a promise that resolves when done
+ */
+const streamWords = async (
+  text: string, 
+  onWord: (word: string) => void,
+  delayMs: number = 20
+): Promise<void> => {
+  const words = text.split(/(\s+)/);
+  
+  for (const word of words) {
+    if (word) {
+      onWord(word);
+      // Yield to browser to allow render
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+    }
+  }
+};
+
+/**
+ * Generate Shakespearean play with REAL streaming - hiển thị ngay khi nhận event
  */
 export const generateShakespeareanPlayWithStreaming = async (
   dialogues: DialogueLine[],
   context: DirectorContext,
-  onWord: (word: string) => void
+  onWord: (word: string) => void,
+  onDialogueReceived?: (dialogue: ContinueDialogueItem) => void
 ): Promise<string> => {
   const requestData = formatGenerateRequest(dialogues, context);
   console.log("Generated Request JSON:", JSON.stringify(requestData, null, 2));
@@ -81,128 +96,147 @@ export const generateShakespeareanPlayWithStreaming = async (
       throw new Error("No response body received");
     }
 
-    // Read streaming response
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
     let fullScript = "";
-    let processedAsArray = false;
 
+    // Queue để xử lý dialogues tuần tự
+    const dialogueQueue: ContinueDialogueItem[] = [];
+    let isProcessingQueue = false;
+    let streamingDone = false;
+
+    // Function xử lý queue - stream từng dialogue một
+    const processQueue = async () => {
+      if (isProcessingQueue) return;
+      isProcessingQueue = true;
+
+      while (dialogueQueue.length > 0) {
+        const item = dialogueQueue.shift()!;
+        const formattedText = formatDialogueItem(item);
+        fullScript += formattedText;
+        
+        console.log(">>> Streaming dialogue:", item.character);
+        
+        // Stream từng từ với delay
+        await streamWords(formattedText, onWord, 25);
+        
+        onDialogueReceived?.(item);
+      }
+
+      isProcessingQueue = false;
+    };
+
+    // Đọc stream
+    let rawJsonBuffer = ""; // Buffer cho raw JSON chunks
+    const processedDialogues = new Set<string>(); // Track processed để tránh duplicate
+    
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value, { stream: true });
-      buffer += chunk;
-
-      // Try to parse as complete JSON array ONLY once at the end
-      if (!processedAsArray) {
-        try {
-          const jsonArray = JSON.parse(buffer);
-          if (Array.isArray(jsonArray) && jsonArray.length > 0 && jsonArray[0].character) {
-            console.log("Detected JSON array response");
-            processedAsArray = true;
-            
-            // Stream immediately as we receive the complete array
-            for (const item of jsonArray) {
-              const formattedText = formatDialogueItem(item as ContinueDialogueItem);
-              fullScript += formattedText;
-              
-              // Split by words and stream immediately (faster)
-              const words = formattedText.split(/(\s+)/);
-              
-              for (const word of words) {
-                if (word) {
-                  onWord(word);
-                  await new Promise(resolve => setTimeout(resolve, 15)); // Faster: 15ms instead of 50ms
-                }
-              }
-            }
-            
-            break;
-          }
-        } catch (e) {
-          // Not a complete JSON array yet, continue
-        }
-      }
-
-      // Process SSE format in real-time: "data: {...}\n\n"
-      const lines = buffer.split('\n\n');
       
-      if (!buffer.endsWith('\n\n')) {
-        buffer = lines.pop() || "";
-      } else {
-        buffer = "";
+      if (done) {
+        streamingDone = true;
+        break;
       }
 
-      for (const line of lines) {
-        if (!line.trim() || !line.startsWith('data: ')) continue;
+      buffer += decoder.decode(value, { stream: true });
 
-        try {
-          const jsonStr = line.substring(6);
-          const event = JSON.parse(jsonStr);
+      // Parse SSE events - split by double newline
+      const events = buffer.split('\n\n');
+      buffer = events.pop() || ""; // Giữ lại event chưa hoàn chỉnh
 
-          if (event.type === "dialogue") {
-            const formattedText = formatDialogueItem(event.data);
-            fullScript += formattedText;
+      for (const eventBlock of events) {
+        const lines = eventBlock.split('\n');
+        
+        for (const line of lines) {
+          const trimmedLine = line.trim();
+          if (!trimmedLine.startsWith('data:')) continue;
+
+          const jsonStr = trimmedLine.slice(5).trim();
+          if (!jsonStr) continue;
+
+          try {
+            const event = JSON.parse(jsonStr);
+            const timestamp = new Date().toISOString();
+            console.log(`🔔 [${timestamp}] Event: ${event.type}`);
+
+            // ⚡ XỬ LÝ TYPE "DIALOGUE" VÀ "COMPLETE_DIALOGUE" - BỎ QUA "CHUNK"
             
-            // Stream word by word IMMEDIATELY as we receive each dialogue
-            const words = formattedText.split(/(\s+)/);
-            for (const word of words) {
-              if (word) {
-                onWord(word);
-                await new Promise(resolve => setTimeout(resolve, 15)); // Faster
-              }
+            if (event.type === "metadata") {
+              console.log("ℹ️  Metadata:", event.data);
             }
-          } else if (event.type === "complete_dialogue") {
-            for (const item of event.data) {
-              const formattedText = formatDialogueItem(item);
-              fullScript += formattedText;
+            else if (event.type === "chunk") {
+              // BỎ QUA - không xử lý chunk
+              // Đợi type "dialogue" hoặc "complete_dialogue" thay thế
+            }
+            else if (event.type === "dialogue") {
+              // Direct dialogue event - XỬ LÝ NGAY
+              const dialogue = event.data as ContinueDialogueItem;
+              const key = `${dialogue.character}:${dialogue.line}`;
               
-              const words = formattedText.split(/(\s+)/);
-              for (const word of words) {
-                if (word) {
-                  onWord(word);
-                  await new Promise(resolve => setTimeout(resolve, 15)); // Faster
+              if (!processedDialogues.has(key)) {
+                processedDialogues.add(key);
+                dialogueQueue.push(dialogue);
+                console.log(`✅ [${timestamp}] NEW dialogue: ${dialogue.character}`);
+                processQueue(); // Fire and forget
+              }
+            } 
+            else if (event.type === "complete_dialogue") {
+              // Complete array
+              let addedCount = 0;
+              for (const item of event.data) {
+                const key = `${item.character}:${item.line}`;
+                if (!processedDialogues.has(key)) {
+                  processedDialogues.add(key);
+                  dialogueQueue.push(item);
+                  addedCount++;
                 }
               }
+              
+              if (addedCount > 0) {
+                console.log(`✅ [${timestamp}] NEW from complete_dialogue: ${addedCount} items`);
+                processQueue();
+              }
             }
+            else if (event.type === "done") {
+              console.log("🏁 Stream done");
+            }
+          } catch (parseError) {
+            console.warn("⚠️  Failed to parse SSE:", jsonStr.substring(0, 50), parseError);
           }
-        } catch (parseError) {
-          console.warn("Failed to parse SSE event:", line.substring(0, 50));
         }
       }
     }
 
-    return fullScript.trim() || "Alas, the muses are silent. (No dialogue generated)";
+    // Đợi queue xử lý xong
+    while (dialogueQueue.length > 0 || isProcessingQueue) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+
+    return fullScript.trim() || "Alas, the muses are silent.";
 
   } catch (error) {
     console.error("API Error:", error);
     
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      return "A tragedy has occurred! Cannot connect to the API server. Please ensure the server is running at " + API_BASE_URL;
+      return "Cannot connect to API server at " + API_BASE_URL;
     }
     
-    return `A tragedy has occurred! ${error instanceof Error ? error.message : "Unknown error"}`;
+    return `Error: ${error instanceof Error ? error.message : "Unknown error"}`;
   }
 };
 
 /**
- * Generate Shakespearean play script by calling external API
+ * Non-streaming version
  */
 export const generateShakespeareanPlay = async (
   dialogues: DialogueLine[],
   context: DirectorContext
 ): Promise<string> => {
-  
-  // Format data into JSON structure
   const requestData = formatGenerateRequest(dialogues, context);
-  
-  // Log the JSON request (for debugging)
   console.log("Generated Request JSON:", JSON.stringify(requestData, null, 2));
 
   try {
-    // Call the API
     const response = await fetch(CONTINUE_SCENE_ENDPOINT, {
       method: "POST",
       headers: {
@@ -211,101 +245,33 @@ export const generateShakespeareanPlay = async (
       body: JSON.stringify(requestData),
     });
 
-    // Check if response is ok
     if (!response.ok) {
       const errorText = await response.text();
       console.error("API Error Response:", errorText);
       throw new Error(`API request failed with status ${response.status}`);
     }
 
-    // Parse JSON response
     const data: ApiResponse = await response.json();
     console.log("API Response:", data);
 
-    // Check if response is successful
     if (!data.success) {
       throw new Error("API returned unsuccessful response");
     }
 
-    // Format script
     let formattedScript = "";
     data.continue_dialogue.forEach((item) => {
       formattedScript += formatDialogueItem(item);
     });
 
-    return formattedScript.trim() || "Alas, the muses are silent. (No dialogue generated)";
+    return formattedScript.trim() || "Alas, the muses are silent.";
 
   } catch (error) {
     console.error("API Error:", error);
     
-    // More detailed error message
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      return "A tragedy has occurred! Cannot connect to the API server. Please ensure the server is running at " + API_BASE_URL;
+      return "Cannot connect to API server at " + API_BASE_URL;
     }
     
-    return `A tragedy has occurred! ${error instanceof Error ? error.message : "Unknown error"}`;
-  }
-};
-
-export const generateShakespeareanPlayStream = async (
-  dialogues: DialogueLine[],
-  context: DirectorContext,
-  onChunk: (event: any) => void,
-  onDone?: () => void
-) => {
-  const requestData = formatGenerateRequest(dialogues, context);
-
-  console.log(">>> Starting stream request..."); // DEBUG
-
-  const response = await fetch("http://localhost:8000/api/continue-scene/stream", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "text/event-stream",
-    },
-    body: JSON.stringify(requestData),
-  });
-
-  if (!response.body) {
-    throw new Error("No response body (stream not supported)");
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8");
-
-  let buffer = "";
-
-  while (true) {
-    const { value, done } = await reader.read();
-    
-    console.log(">>> Read chunk, done:", done, "value length:", value?.length); // DEBUG
-    
-    if (done) {
-      onDone?.();
-      break;
-    }
-
-    buffer += decoder.decode(value, { stream: true });
-    
-    console.log(">>> Buffer now:", buffer.substring(0, 100) + "..."); // DEBUG
-
-    const lines = buffer.split("\n");
-    buffer = lines.pop() || "";
-
-    for (const line of lines) {
-      const trimmedLine = line.trim();
-      if (!trimmedLine.startsWith("data:")) continue;
-      
-      const raw = trimmedLine.slice(5).trim();
-      if (!raw) continue;
-
-      try {
-        const parsed = JSON.parse(raw);
-        console.log(">>> Parsed event:", parsed.type); // DEBUG
-        onChunk(parsed);
-      } catch (e) {
-        console.warn(">>> Failed to parse:", raw.substring(0, 50));
-      }
-    }
+    return `Error: ${error instanceof Error ? error.message : "Unknown error"}`;
   }
 };
