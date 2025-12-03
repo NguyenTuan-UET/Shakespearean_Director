@@ -1,14 +1,14 @@
-import React, { useState } from 'react';
-import { generateShakespeareanPlay } from './services/geminiService';
-import { DialogueInputPanel } from './components/DialogueInputPanel';
-import { ContextPanel } from './components/ContextPanel';
-import { ScriptOutput } from './components/ScriptOutput';
-import { HistoryDrawer } from './components/HistoryDrawer';
-import { useDialogues } from './hooks/useDialogues';
-import { useDirectorContext } from './hooks/useDirectorContext';
-import { useHistory } from './hooks/useHistory';
-import { INITIAL_CONTEXT, INITIAL_DIALOGUES } from './constants';
-import { GeneratedScript } from './types';
+import React, { useState } from "react";
+import { generateShakespeareanPlayWithStreaming } from "./services/geminiService";
+import { DialogueInputPanel } from "./components/DialogueInputPanel";
+import { ContextPanel } from "./components/ContextPanel";
+import { ScriptOutput } from "./components/ScriptOutput";
+import { HistoryDrawer } from "./components/HistoryDrawer";
+import { useDialogues } from "./hooks/useDialogues";
+import { useDirectorContext } from "./hooks/useDirectorContext";
+import { useHistory } from "./hooks/useHistory";
+import { INITIAL_CONTEXT, INITIAL_DIALOGUES } from "./constants";
+import { GeneratedScript } from "./types";
 
 export default function App() {
   // Custom hooks for state management
@@ -16,7 +16,7 @@ export default function App() {
     dialogues,
     handleDialogueChange,
     addDialogueLine,
-    removeDialogueLine
+    removeDialogueLine,
   } = useDialogues(INITIAL_DIALOGUES);
 
   const {
@@ -24,52 +24,62 @@ export default function App() {
     handleContextChange,
     handleCharacterChange,
     addCharacter,
-    removeCharacter
+    removeCharacter,
   } = useDirectorContext(INITIAL_CONTEXT);
 
   const { history, addToHistory } = useHistory();
 
   // Local state
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [scriptOutput, setScriptOutput] = useState<string>('');
+  const [scriptOutput, setScriptOutput] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
 
   // Handle character name changes affecting dialogues
   const handleCharacterChangeWithDialogueUpdate = (
     id: string,
-    field: keyof import('./types').CharacterProfile,
+    field: keyof import("./types").CharacterProfile,
     value: string
   ) => {
-    handleCharacterChange(id, field, value, (oldName: string, newName: string) => {
-      // Update all dialogues that use the old character name
-      dialogues.forEach(dialogue => {
-        if (dialogue.character === oldName) {
-          handleDialogueChange(dialogue.id, 'character', newName);
-        }
-      });
-    });
+    handleCharacterChange(
+      id,
+      field,
+      value,
+      (oldName: string, newName: string) => {
+        dialogues.forEach((dialogue) => {
+          if (dialogue.character === oldName) {
+            handleDialogueChange(dialogue.id, "character", newName);
+          }
+        });
+      }
+    );
   };
 
   // Add dialogue with default character
   const handleAddDialogue = () => {
-    const defaultChar = context.characters.length > 0 ? context.characters[0].name : '';
+    const defaultChar =
+      context.characters.length > 0 ? context.characters[0].name : "";
     addDialogueLine(defaultChar);
   };
 
-  // Generation Handler
+  // Generation Handler with word-by-word streaming
   const handleGenerate = async () => {
     if (isLoading) return;
-    
     setIsLoading(true);
-    setScriptOutput("Summoning the Muses...");
-    
+    setScriptOutput("");
+
     try {
-      const result = await generateShakespeareanPlay(dialogues, context);
-      setScriptOutput(result);
+      const result = await generateShakespeareanPlayWithStreaming(
+        dialogues,
+        context,
+        (word) => {
+          // Append each word as it comes
+          setScriptOutput(prev => prev + word);
+        }
+      );
 
       // Add to history
       const preview = context.overview.substring(0, 50) + "...";
-      addToHistory(context.title || 'Untitled Scene', result, preview);
+      addToHistory(context.title || "Untitled Scene", result, preview);
     } catch (e) {
       setScriptOutput("An error occurred whilst summoning the muse.");
     } finally {
@@ -84,7 +94,6 @@ export default function App() {
 
   return (
     <div className="relative flex h-screen w-full bg-parchment overflow-hidden font-serif text-ink selection:bg-burgundy selection:text-white">
-      
       {/* --- HISTORY DRAWER --- */}
       <HistoryDrawer
         isOpen={isHistoryOpen}
@@ -95,7 +104,6 @@ export default function App() {
 
       {/* --- MAIN LAYOUT --- */}
       <div className="flex w-full h-full relative z-0 min-w-0">
-        
         {/* --- LEFT COLUMN: Dialogue Input --- */}
         <DialogueInputPanel
           dialogues={dialogues}
@@ -120,7 +128,6 @@ export default function App() {
           onAddCharacter={addCharacter}
           onRemoveCharacter={removeCharacter}
         />
-
       </div>
     </div>
   );
